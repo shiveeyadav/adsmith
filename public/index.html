@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AdSmith — AI product photos that sell</title>
+<meta name="description" content="Remove backgrounds, place your products in AI scenes, add shadows and text, and resize for Amazon, Etsy, Shopify and Instagram. Edit hundreds of photos at once.">
+<meta property="og:title" content="AdSmith — AI product photos that sell">
+<meta property="og:description" content="Background remover, AI backgrounds, shadows, templates and batch editing for online sellers.">
+<meta name="theme-color" content="#4b2bd9">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700;800;900&family=Poppins:wght@500;600;700;800&family=Montserrat:wght@600;800&family=Playfair+Display:wght@500;700&family=Bebas+Neue&family=DM+Serif+Display&family=Space+Grotesk:wght@500;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top" id="top">
+  <a class="brand" href="/" data-nav><img src="/icon.svg" alt="" width="28" height="28"><span>AdSmith</span></a>
+  <nav class="mainnav" id="mainnav">
+    <a href="/" data-nav>Background remover</a><a href="/designs" data-nav>My designs</a><a href="/batch" data-nav>Batch</a><a href="/plans" data-nav>Pricing</a>
+  </nav>
+  <div class="who" id="who"></div>
+</header>
+<main id="view" tabindex="-1"></main>
+<div class="modal" id="modal" hidden><div class="mcard" id="mcard" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+<script src="/lib.js"></script>
+<script src="/app.js"></script>
+<script src="/editor.js"></script>
+</body>
+</html>

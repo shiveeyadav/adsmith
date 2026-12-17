@@ -1,0 +1,1 @@
+{ "name": "adsmith", "version": "0.1.0", "private": true, "description": "AdSmith - AI product photos for online sellers (Photoroom-style)", "main": "server.js", "scripts": { "start": "node server.js" }, "engines": { "node": ">=18" }, "dependencies": {} }
