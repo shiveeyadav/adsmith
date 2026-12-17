@@ -124,7 +124,7 @@ const server = http.createServer(async (req, res) => {
       if (M('POST', '/api/logout')) { for (const [k, v] of Object.entries(db.sessions)) if (v === me.name && k === (req.headers.authorization || '').replace(/^Bearer /, '')) delete db.sessions[k]; save(); return send(res, 200, { ok: true }); }
 
       // ----- AI tools (use credits) -----
-      if ((m = M('POST', /^\/api\/ai\/(background|erase|expand)$/))) {
+      if ((m = M('POST', /^\/api\/ai\/(background|erase|expand|upscale)$/))) {
         if (!aiReady()) return send(res, 503, { error: 'AI tools are not set up yet.' });
         const tool = m[1], n = tool === 'background' ? Math.max(1, Math.min(4, +b.num || 4)) : 1;
         if (creditsLeft(me) < n) return send(res, 402, { error: `This needs ${n} AI credit${n > 1 ? 's' : ''} and you have ${creditsLeft(me)} left this month.`, needCredits: true });
@@ -141,6 +141,8 @@ const server = http.createServer(async (req, res) => {
           } else if (tool === 'erase') {
             const mask = imgId(b.mask); if (!mask) return send(res, 400, { error: 'Paint over what to remove.' });
             if (DEMO) urls = [null]; else { const j = await fal('fal-ai/bria/eraser', { image_url: imgUrl(req, src), mask_url: imgUrl(req, mask), mask_type: 'manual' }); urls = [j.image.url]; }
+          } else if (tool === 'upscale') {
+            if (DEMO) urls = [null]; else { const j = await fal('fal-ai/esrgan', { image_url: imgUrl(req, src), scale: 2, model: 'RealESRGAN_x4plus', output_format: 'png' }); urls = [j.image.url]; }
           } else {
             const ar = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9'].includes(b.aspect) ? b.aspect : '1:1';
             if (DEMO) urls = [null]; else { const j = await fal('fal-ai/bria/expand', { image_url: imgUrl(req, src), aspect_ratio: ar }); urls = [j.image.url]; }

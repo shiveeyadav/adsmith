@@ -45,6 +45,7 @@ with sync_playwright() as p:
         pg.click('#rail [data-tab="retouch"]'); pg.click('#rgo'); box=pg.locator('#stage').bounding_box()
         pg.mouse.move(box['x']+box['width']*.45,box['y']+box['height']*.4); pg.mouse.down(); pg.mouse.move(box['x']+box['width']*.55,box['y']+box['height']*.45,steps=5); pg.mouse.up()
         pg.click('#rok'); pg.wait_for_timeout(2500); ok(pg.locator('#ret').count()==0,name+' retouch done')
+        pg.wait_for_timeout(300); (pg.locator('#upgo').is_visible() or pg.click('#rail [data-tab="retouch"]')); pg.wait_for_selector('#upgo'); pg.click('#upgo'); pg.wait_for_timeout(4000); t=pg.text_content('#toast'); ok('Enhanced' in t,name+' enhance x2 (AI upscale): '+t)
         # batch: 2 photos -> zip
         pg.goto(U+'/batch'); pg.wait_for_selector('#bdrop')
         with pg.expect_file_chooser() as fc: pg.click('#bdrop')

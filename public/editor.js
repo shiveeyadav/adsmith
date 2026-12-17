@@ -224,8 +224,10 @@
     } else if (t === 'retouch') {
       P.innerHTML = `<h4>Magic Retouch 🧽</h4><p class="hint">Brush over anything you want gone: dust, a price sticker, a cable, a person in the back. The AI fills the spot in.</p>
         <p class="hint">Retouch works on the whole picture, so your design becomes one image afterwards (you can undo).</p>
-        <button class="btn go" id="rgo">Start retouching <span class="credit">1 credit</span></button>`;
-      $('#rgo').onclick = startRetouch;
+        <button class="btn go" id="rgo">Start retouching <span class="credit">1 credit</span></button>
+        <h4 style="margin-top:22px">Enhance quality ✨</h4><p class="hint">Sharpens a small or blurry photo and doubles its resolution, so it stays crisp in HD exports. Works on the selected photo, or on your product (or the background photo) if nothing is selected.</p>
+        <button class="btn go" id="upgo">Enhance ×2 <span class="credit">1 credit</span></button>`;
+      $('#rgo').onclick = startRetouch; $('#upgo').onclick = enhance;
     } else if (t === 'brand') {
       const b = me && me.brand;
       P.innerHTML = `<h4>Brand kit</h4>${!b ? `<p class="hint">Save your brand colors, font and logo once and use them in every design.</p><a class="btn small" href="/brand" data-nav>Set up brand kit</a>` : `
@@ -242,6 +244,12 @@
         <h4>Background</h4><p class="hint">${{ transparent: 'Transparent', color: 'Color', gradient: 'Gradient', image: 'Photo / AI scene' }[(E.doc.bg || {}).type] || 'Transparent'}</p>`;
       $$('[data-l]', P).forEach(b => b.onclick = e => { if (e.target.dataset.vis) { const l = E.doc.layers.find(x => x.id === e.target.dataset.vis); change(() => { l.hidden = !l.hidden; }); panel(); return; } E.sel = b.dataset.l; props(); draw(); panel(); });
     }
+  }
+
+  async function enhance() {
+    if (needLogin('Enhance needs a free account.')) return; const l = (selLayer() && selLayer().type === 'image' ? selLayer() : product()) || (E.doc.bg && E.doc.bg.type === 'image' ? E.doc.bg : null);
+    if (!l) return toast('Add a product photo first.'); const id = (l.src.match(/\/img\/([\w.-]+)/) || [])[1]; if (!id) return toast('This picture can\'t be enhanced.');
+    if (me.credits < 1) return creditsModal(1); busy('Enhancing… (about 10 seconds)'); try { const r = await api('ai/upscale', { body: { image: id } }); const src = r.images[0].url; await AS.load(src); me.credits = r.credits; who(); change(() => { l.src = src; }); busy(); toast('Enhanced: twice the resolution.'); } catch (e) { busy(); e.needCredits ? creditsModal(1) : toast(e.message, 4000); }
   }
 
   // ---------- AI scenes ----------
