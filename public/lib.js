@@ -149,7 +149,7 @@
     if (x1 < 0) return { blob: null, w, h, empty: true };
     const opaque = x1 - x0 > w * .97 && y1 - y0 > h * .97 && d[3] > 250; // nothing was removed (e.g. demo mode)
     const o = cv(x1 - x0 + 1, y1 - y0 + 1); o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
-    return { blob: await new Promise(r => o.toBlob(r, 'image/png')), w: o.width, h: o.height, opaque };
+    return { blob: await new Promise(r => o.toBlob(r, 'image/png')), w: o.width, h: o.height, opaque, x0, y0, cw: w, ch: h };
   };
 
   // ---------- templates (each takes the product and returns a full design) ----------

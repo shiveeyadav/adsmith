@@ -57,7 +57,8 @@ window.cutoutFile = async function (file, onStep = () => {}) {
   onStep('Finishing…'); const t = await AS.trim(cut.url);
   if (t.empty) throw new Error('We could not find a product in that photo. Try another one.');
   let src = cut.url, w = t.w, h = t.h; if (!t.opaque && t.blob) { const tu = await uploadBlob(t.blob); src = tu.url; } else { w = s.w; h = s.h; }
-  return { orig: { url: up.url, w: s.w, h: s.h }, product: { src, w, h } };
+  const at = t.opaque || !t.cw ? null : { cx: (t.x0 + t.w / 2) / t.cw, cy: (t.y0 + t.h / 2) / t.ch, fw: t.w / t.cw }; // where the product sits in the original photo
+  return { orig: { url: up.url, w: s.w, h: s.h, at }, product: { src, w, h } };
 };
 window.pickFile = (multiple = false) => new Promise(res => { const f = $('#file'); f.multiple = multiple; f.value = ''; f.onchange = () => res(multiple ? [...f.files] : f.files[0]); f.click(); });
 
@@ -76,10 +77,11 @@ function home() {
   </section>
   <section class="strip"><h2>Everything a seller needs for listing photos</h2>
     <div class="tools">
-      ${[['✂️', 'Background remover', 'Clean, sharp cutouts of any product, even hair and glass.', '/'], ['✨', 'AI backgrounds', 'Studio, marble, kitchen, beach and more, or describe your own scene.', '/designs'], ['🌗', 'Instant shadows', 'Soft, hard, floating and reflection shadows that look real.', '/designs'],
-        ['📐', 'Resize for every channel', 'Amazon, Shopify, Etsy, eBay, Instagram, TikTok, Pinterest in one click.', '/designs'], ['🧽', 'Magic Retouch', 'Brush over dust, tags or people and they disappear.', '/designs'], ['🗂️', 'Batch editor', 'Edit hundreds of photos with the same look and download a ZIP.', '/batch'],
-        ['🏷️', 'Templates & badges', 'Sale posts, stories, ads and price tags ready to customise.', '/designs'], ['🎨', 'Brand kit', 'Save your colors, fonts and logo and use them everywhere.', '/brand'], ['↔️', 'AI Expand', 'Turn a tight crop into a wide banner. AI fills in the rest.', '/designs']]
-        .map(([i, t, d, h]) => `<a class="tool" href="${h}" data-nav><div class="ic">${i}</div><h3>${t}</h3><p>${d}</p></a>`).join('')}
+      ${[['✂️', 'Background remover', 'Clean, sharp cutouts of any product, even hair and glass. Download a transparent PNG.', 'export'], ['✨', 'AI backgrounds', 'Studio, marble, kitchen, beach and more, or describe your own scene.', 'ai'], ['🌗', 'Instant shadows', 'Soft, hard, floating and reflection shadows that look real.', 'shadow'],
+        ['📐', 'Resize for every channel', 'Amazon, Shopify, Etsy, eBay, Instagram, TikTok, Pinterest in one click.', 'resize'], ['🧽', 'Magic Retouch', 'Brush over dust, tags or people and they disappear.', 'retouch'], ['🔍', 'Enhance quality', 'Sharpen a small or blurry photo and double its resolution with AI.', 'enhance'],
+        ['🌫️', 'Blur background', 'Keep your own photo and soften everything behind the product.', 'blur'], ['↔️', 'AI Expand', 'Turn a tight crop into a wide banner. AI fills in the rest.', 'resize'], ['🏷️', 'Templates & badges', 'Sale posts, stories, ads and price tags ready to customise.', 'templates'],
+        ['🗂️', 'Batch editor', 'Edit hundreds of photos with the same look and download a ZIP.', '/batch'], ['🎨', 'Brand kit', 'Save your colors, fonts and logo and use them everywhere.', '/brand']]
+        .map(([i, t, d, h]) => h.startsWith('/') ? `<a class="tool" href="${h}" data-nav><div class="ic">${i}</div><h3>${t}</h3><p>${d}</p></a>` : `<button class="tool" type="button" data-tool="${h}"><div class="ic">${i}</div><h3>${t}</h3><p>${d}</p><span class="go-up">Upload a photo →</span></button>`).join('')}
     </div></section>
   <section class="strip"><h2>From phone photo to listing in three steps</h2><div class="steps"><div><b>Upload</b><p class="dim">Snap your product on any table, anywhere.</p></div><div><b>Pick a look</b><p class="dim">A template, a color, or an AI scene with a real shadow.</p></div><div><b>Export</b><p class="dim">The right size for every marketplace, or a whole batch as ZIP.</p></div></div></section>
   <section class="strip"><div class="cta"><h2>Make your first product photo now</h2><button class="btn big" id="cta2" style="background:var(--lime);border-color:var(--lime)">Upload a photo</button></div></section>
@@ -90,6 +92,7 @@ function home() {
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => start(e.dataTransfer.files[0]));
+  $$('[data-tool]').forEach(b => b.onclick = async () => { const f = await pickFile(); if (f) startFromFile(f, b.dataset.tool); });
   // before/after slider
   const ba = $('#ba'), set = x => { const r = ba.getBoundingClientRect(), k = Math.max(0, Math.min(1, (x - r.left) / r.width)); $('#baAfter').style.clipPath = `inset(0 0 0 ${k * 100}%)`; $('#baKnob').style.left = k * 100 + '%'; };
   let drag = false; ba.onpointerdown = e => { drag = true; ba.setPointerCapture(e.pointerId); set(e.clientX); }; ba.onpointermove = e => drag && set(e.clientX); ba.onpointerup = () => drag = false;
@@ -102,13 +105,13 @@ function demoBottle() { // a simple product illustration for the before/after de
   <text x="200" y="222" text-anchor="middle" font-family="Bricolage Grotesque,Inter" font-weight="800" font-size="20" fill="#3a1fb8">NOVA</text><text x="200" y="244" text-anchor="middle" font-family="Inter" font-size="10" fill="#6b6880">eau de parfum</text>
   <path d="M152 140c0-10 8-18 18-18h8v180h-8c-10 0-18-6-18-14z" fill="#fff" opacity=".18"/></svg>`;
 }
-window.startFromFile = async function (file) {
+window.startFromFile = async function (file, tool) {
   if (!file) return; if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast('Use a PNG, JPG or WebP image.');
   modal(`<div class="row"><span class="spinner"></span><b id="stp">Uploading…</b></div><p class="dim small" style="margin:12px 0 0">The AI is cutting your product out. This takes a few seconds.</p>`);
   try { const r = await cutoutFile(file, s => { const e = $('#stp'); if (e) e.textContent = s; });
     closeModal(); const W = Math.max(r.orig.w, 600), H = Math.max(r.orig.h, 600), k = Math.min(W * .8 / r.product.w, H * .8 / r.product.h);
     const doc = { w: W, h: H, bg: { type: 'transparent' }, layers: [{ id: AS.uid(), type: 'image', role: 'product', src: r.product.src, w: r.product.w * k, h: r.product.h * k, x: W / 2, y: H / 2, rot: 0, shadow: 'none', cutout: true }] };
-    sessionStorage.setItem('as_new', JSON.stringify({ doc, name: (file.name || 'Product').replace(/\.\w+$/, '').slice(0, 60), product: r.product, orig: r.orig }));
+    sessionStorage.setItem('as_new', JSON.stringify({ doc, name: (file.name || 'Product').replace(/\.\w+$/, '').slice(0, 60), product: r.product, orig: r.orig, tool: tool || null }));
     go('/edit/new');
   } catch (e) { closeModal(); if (e.needLogin) needLogin(e.message); else toast(e.message, 4000); }
 };

@@ -12,7 +12,7 @@
     let doc, name = 'Untitled design', extra = {};
     if (pid === 'new') { const s = JSON.parse(sessionStorage.getItem('as_new') || 'null'); if (!s) return go('/designs'); doc = s.doc; name = s.name || name; extra = s; }
     else { if (!me) return go('/login?next=' + encodeURIComponent(location.pathname)); try { const p = await api('projects/' + pid); doc = p.doc; name = p.name; } catch (e) { toast(e.message); return go('/designs'); } }
-    E = { pid, name, doc, sel: null, hist: [], fut: [], dirty: false, zoom: 1, tab: pid === 'new' && extra.product ? 'templates' : 'bg', orig: extra.orig || null, results: [], uploads: [], mode: null };
+    E = { pid, name, doc, sel: null, hist: [], fut: [], dirty: false, zoom: 1, tab: ({ ai: 'ai', retouch: 'retouch', enhance: 'retouch', templates: 'templates', shadow: 'bg', blur: 'bg' })[extra.tool] || (pid === 'new' && extra.product ? 'templates' : 'bg'), orig: extra.orig || null, results: [], uploads: [], mode: null };
     $('#view').innerHTML = `<div class="ed">
       <div class="etop"><a class="ib" href="/designs" data-nav aria-label="Back to my designs" title="My designs">←</a><input class="name" id="ename" value="${esc(name)}" aria-label="Design name" maxlength="80">
         <button class="ib" id="undo" aria-label="Undo" title="Undo (⌘Z)">↶</button><button class="ib" id="redo" aria-label="Redo" title="Redo (⇧⌘Z)">↷</button><span class="sp"></span><span class="saved" id="saved"></span>
@@ -28,6 +28,7 @@
     E.onResize = () => draw(); window.addEventListener('resize', E.onResize);
     E.onKey = onKey; document.addEventListener('keydown', E.onKey);
     bindStage(); panel(); props(); status();
+    if (pid === 'new' && extra.tool) startTool(extra.tool);
     await AS.preload(E.doc); draw();
     if (pid === 'new' && me) saveNow(); // logged-in users get the design saved straight away
   };
@@ -246,6 +247,15 @@
     }
   }
 
+  async function startTool(t) { // opened from a tool on the home page: go straight to it
+    const p = product();
+    if (t === 'export') setTimeout(exportDialog, 300);
+    else if (t === 'resize') setTimeout(resizeDialog, 300);
+    else if (t === 'shadow' && p) { E.sel = p.id; props(); draw(); $('#props').classList.add('show'); toast('Pick a shadow for your product on the right.'); }
+    else if (t === 'blur' && E.orig) { const o = E.orig, im = await AS.load(o.url); const W = E.doc.w, H = E.doc.h, ow = im.naturalWidth, oh = im.naturalHeight, k = Math.max(W / ow, H / oh), ox = (W - ow * k) / 2, oy = (H - oh * k) / 2;
+      change(() => { E.doc.bg = { type: 'image', src: o.url, blur: 14 }; if (p && o.at) { const r = p.h / p.w; p.w = o.at.fw * ow * k; p.h = p.w * r; p.x = ox + o.at.cx * ow * k; p.y = oy + o.at.cy * oh * k; p.rot = 0; } if (p) p.shadow = 'none'; }); panel(); toast('Background blurred. Drag the slider to change how much.'); }
+    else if (t === 'enhance') { const b = $('#upgo'); if (b) { b.scrollIntoView({ block: 'center' }); b.classList.add('pulse'); } }
+  }
   async function enhance() {
     if (needLogin('Enhance needs a free account.')) return; const l = (selLayer() && selLayer().type === 'image' ? selLayer() : product()) || (E.doc.bg && E.doc.bg.type === 'image' ? E.doc.bg : null);
     if (!l) return toast('Add a product photo first.'); const id = (l.src.match(/\/img\/([\w.-]+)/) || [])[1]; if (!id) return toast('This picture can\'t be enhanced.');
