@@ -267,7 +267,7 @@
     if (needLogin('AI scenes need a free account.')) return; const p = product(); if (!p) return toast('Add a product first.');
     const prompt = (E.aiPrompt || '').trim(); if (!prompt && !(withRef && E.aiRef)) return toast('Describe a scene or pick a style.');
     const n = E.aiN || 4; if (me.credits < n) return creditsModal(n);
-    busy('Creating your scene… (10–30 s)');
+    busy('Creating your scene… (usually 20–60 s)');
     try { // the product layers alone, at the design's size and position, are what the AI places in the scene
       const blob = await AS.exportBlob({ ...E.doc, bg: { type: 'transparent' }, layers: E.doc.layers.filter(l => l.role === 'product' || (l.type === 'image' && l.cutout)).map(l => ({ ...l, hidden: false, shadow: 'none' })) });
       const up = await uploadBlob(blob); const j = await api('ai/background', { body: { image: up.id, prompt, num: n, hq: !!E.aiHq, ...(withRef && E.aiRef ? { ref: E.aiRef } : {}) } });
