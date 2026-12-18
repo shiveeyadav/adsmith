@@ -284,20 +284,23 @@
   async function aiFlat(tool, body, msg) { // edits the whole picture; layers can come back with undo
     if (needLogin('AI magic needs a free account.')) return; if (tool === 'edit' && (body.prompt || '').length < 3) return toast('Write what to change first.');
     if (me.credits < 1) return creditsModal(1); busy(msg + ' (20–40 s)');
-    try { const img = await AS.exportBlob(E.doc, { type: 'image/png' }), up = await uploadBlob(img), j = await api('ai/' + tool, { body: { image: up.id, ...body } }); me.credits = j.credits; who(); await AS.load(j.images[0].url);
+    try { const flat = { ...E.doc, bg: !E.doc.bg || E.doc.bg.type === 'transparent' ? { type: 'color', color: '#ffffff' } : E.doc.bg }; // AI models read see-through areas as black
+      const img = await AS.exportBlob(flat, { type: 'image/png' }), up = await uploadBlob(img), j = await api('ai/' + tool, { body: { image: up.id, ...body } }); me.credits = j.credits; who(); await AS.load(j.images[0].url);
       change(() => { E.doc.bg = { type: 'image', src: j.images[0].url }; E.doc.layers = []; }); busy(); panel(); toast('Done! Undo brings your layers back.');
     } catch (err) { busy(); err.needCredits ? creditsModal(1) : toast(err.message, 4000); }
   }
   async function recolor(color) {
     const p = product(); if (!p) return; const base = p.origSrc || p.src, im = await AS.load(base), w = im.naturalWidth, h = im.naturalHeight, c = AS.canvas(w, h), x = c.getContext('2d');
-    x.drawImage(im, 0, 0); x.globalCompositeOperation = 'color'; x.globalAlpha = (+($('#mstr') || {}).value || 85) / 100; x.fillStyle = color; x.fillRect(0, 0, w, h);
-    x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0);
+    // keep the product's light and shadow, swap its colour: grey shading x new colour (works on white and dark products too), mixed with the original by Strength
+    const str = (+($('#mstr') || {}).value || 85) / 100;
+    x.filter = 'grayscale(1) contrast(1.05)'; x.drawImage(im, 0, 0); x.filter = 'none'; x.globalCompositeOperation = 'multiply'; x.fillStyle = color; x.fillRect(0, 0, w, h);
+    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1 - str; x.drawImage(im, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0);
     busy('Recoloring…'); try { const up = await uploadBlob(await new Promise(r => c.toBlob(r, 'image/png'))); await AS.load(up.url); change(() => { if (!p.origSrc) p.origSrc = base; p.src = up.url; }); busy(); panel(); } catch (err) { busy(); toast(err.message); }
   }
   async function makeVideo() {
     if (needLogin('Product videos need a free account.')) return; const need = E.videoCredits || 8; if (me.credits < need) return creditsModal(need);
     const btn = $('#mvid'); btn.disabled = true; btn.innerHTML = '<span class="spn"></span> Making your video… (1–3 min)';
-    try { const img = await AS.exportBlob(E.doc, { type: 'image/png' }), up = await uploadBlob(img), j = await api('ai/video', { body: { image: up.id, prompt: $('#mmot').value, aspect: $('#mar').value } }); me.credits = j.credits; who();
+    try { const flat = { ...E.doc, bg: !E.doc.bg || E.doc.bg.type === 'transparent' ? { type: 'color', color: '#ffffff' } : E.doc.bg }, img = await AS.exportBlob(flat, { type: 'image/png' }), up = await uploadBlob(img), j = await api('ai/video', { body: { image: up.id, prompt: $('#mmot').value, aspect: $('#mar').value } }); me.credits = j.credits; who();
       for (let i = 0; i < 90; i++) { await new Promise(r => setTimeout(r, 4000)); const s = await api('ai/video/' + j.job);
         if (s.status === 'done') { E.videos = [{ url: s.url }, ...(E.videos || [])]; if ($('#mvout')) $('#mvout').innerHTML = E.videos.map(vidCard).join(''); toast('Your video is ready 🎬'); break; }
         if (s.status === 'failed') { me.credits = s.credits; who(); throw new Error((s.error || 'The video failed.') + ' Your credits were returned.'); } }
