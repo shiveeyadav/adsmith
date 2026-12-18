@@ -236,7 +236,7 @@
         <div class="row2"><select id="mwho" aria-label="Model"><option value="a young woman model">Woman</option><option value="a young man model">Man</option><option value="a smiling middle-aged woman">Woman 40+</option><option value="a stylish older man">Man 50+</option><option value="a hand model, only elegant hands visible">Hands only</option></select>
         <select id="mwhere" aria-label="Setting"><option value="in a bright photo studio with a plain light background">Studio</option><option value="on a sunny city street">City street</option><option value="at a sunny beach">Beach</option><option value="in a cosy modern living room">At home</option><option value="in a cafe with soft daylight">Cafe</option></select></div>
         <button class="btn go" id="mmod">Show on a model <span class="credit">1 credit</span></button>
-        <h4 style="margin-top:22px">Product video 🎬</h4><p class="hint">Turns your design into a 5-second video for ads, Reels and TikTok. Takes 1 to 3 minutes.</p>
+        <h4 style="margin-top:22px">Product video 🎬</h4><p class="hint">Turns your design into a 5-second video for ads, Reels and TikTok. Takes 2 to 4 minutes.</p>
         <div class="row2"><select id="mmot" aria-label="Motion"><option value="">Slow camera orbit</option><option value="Slow cinematic push-in towards the product, shallow depth of field, soft light. The product stays exactly the same.">Zoom in</option><option value="The product turns slowly on a turntable, studio light sweeping across it. The product stays exactly the same.">Turntable spin</option><option value="The product floats gently up and down with soft light rays and floating particles. The product stays exactly the same.">Floating</option><option value="Gentle steam, light breeze and natural movement in the scene around the product, camera almost still. The product stays exactly the same.">Living scene</option></select>
         <select id="mar" aria-label="Video shape"><option value="1:1">Square 1:1</option><option value="9:16">Story 9:16</option><option value="16:9">Wide 16:9</option></select></div>
         <button class="btn go" id="mvid">Make video <span class="credit">${E.videoCredits || 8} credits</span></button><div id="mvout">${(E.videos || []).map(vidCard).join('')}</div>`;
@@ -297,10 +297,20 @@
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1 - str; x.drawImage(im, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0);
     busy('Recoloring…'); try { const up = await uploadBlob(await new Promise(r => c.toBlob(r, 'image/png'))); await AS.load(up.url); change(() => { if (!p.origSrc) p.origSrc = base; p.src = up.url; }); busy(); panel(); } catch (err) { busy(); toast(err.message); }
   }
-  async function makeVideo() {
+  // The video model keeps the photo's own shape, so fit the design into the chosen frame first:
+// whole product in the middle, a soft blurred copy of the same photo filling the edges.
+async function fitAspect(blob, ar) {
+  const [w0, h0] = (ar || '1:1').split(':').map(Number), bmp = await createImageBitmap(blob);
+  const H = 1280, W = Math.round(H * w0 / h0), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  if (Math.abs(bmp.width / bmp.height - W / H) < 0.02) return blob;
+  const cov = Math.max(W / bmp.width, H / bmp.height); x.filter = 'blur(40px) brightness(0.9)'; x.drawImage(bmp, (W - bmp.width * cov) / 2, (H - bmp.height * cov) / 2, bmp.width * cov, bmp.height * cov); x.filter = 'none';
+  const con = Math.min(W / bmp.width, H / bmp.height); x.drawImage(bmp, (W - bmp.width * con) / 2, (H - bmp.height * con) / 2, bmp.width * con, bmp.height * con);
+  return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+}
+async function makeVideo() {
     if (needLogin('Product videos need a free account.')) return; const need = E.videoCredits || 8; if (me.credits < need) return creditsModal(need);
-    const btn = $('#mvid'); btn.disabled = true; btn.innerHTML = '<span class="spn"></span> Making your video… (1–3 min)';
-    try { const flat = { ...E.doc, bg: !E.doc.bg || E.doc.bg.type === 'transparent' ? { type: 'color', color: '#ffffff' } : E.doc.bg }, img = await AS.exportBlob(flat, { type: 'image/png' }), up = await uploadBlob(img), j = await api('ai/video', { body: { image: up.id, prompt: $('#mmot').value, aspect: $('#mar').value } }); me.credits = j.credits; who();
+    const btn = $('#mvid'); btn.disabled = true; btn.innerHTML = '<span class="spn"></span> Making your video… usually 2–4 minutes. You can keep editing.';
+    try { const flat = { ...E.doc, bg: !E.doc.bg || E.doc.bg.type === 'transparent' ? { type: 'color', color: '#ffffff' } : E.doc.bg }, img = await fitAspect(await AS.exportBlob(flat, { type: 'image/png' }), $('#mar').value), up = await uploadBlob(img), j = await api('ai/video', { body: { image: up.id, prompt: $('#mmot').value, aspect: $('#mar').value } }); me.credits = j.credits; who();
       for (let i = 0; i < 90; i++) { await new Promise(r => setTimeout(r, 4000)); const s = await api('ai/video/' + j.job);
         if (s.status === 'done') { E.videos = [{ url: s.url }, ...(E.videos || [])]; if ($('#mvout')) $('#mvout').innerHTML = E.videos.map(vidCard).join(''); toast('Your video is ready 🎬'); break; }
         if (s.status === 'failed') { me.credits = s.credits; who(); throw new Error((s.error || 'The video failed.') + ' Your credits were returned.'); } }
