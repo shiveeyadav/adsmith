@@ -98,3 +98,9 @@ input[type=range]{width:100%;accent-color:var(--vio)}
 .tile canvas.pv{width:100%;height:auto}
 button.tool{font:inherit;text-align:left;cursor:pointer;display:block;width:100%}.tool .go-up{display:inline-block;margin-top:12px;font-size:13px;font-weight:600;color:var(--vio)}
 .pulse{animation:pulse 1.2s ease-in-out 3}@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(106,76,240,.25)}}@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+/* AI magic panel */
+.sw{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}.swc{width:32px;height:32px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}.swc:hover,.swc:focus-visible{box-shadow:0 0 0 2px var(--vio)}
+.swc.pick{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);position:relative;overflow:hidden;display:inline-block}.swc.pick input{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.row2 select{width:100%}
+#mep{width:100%;margin:6px 0}.vcard{margin-top:12px;display:grid;gap:8px}.vcard video{width:100%;border-radius:12px;background:#000}
+.spn{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}@keyframes sp{to{transform:rotate(1turn)}}

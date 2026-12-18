@@ -64,6 +64,18 @@ async function fal(model, input) {
   const j = await r.json().catch(() => ({})); if (!r.ok) { console.error(model, r.status, JSON.stringify(j).slice(0, 300)); throw new Error('The AI is busy right now. Try again in a moment.'); } return j;
 }
 const aiReady = () => DEMO || !!FAL_KEY;
+// long AI jobs (product videos) go through fal's queue: submit now, poll until ready
+async function falQueue(model, input) {
+  const r = await fetch('https://queue.fal.run/' + model, { method: 'POST', headers: { Authorization: 'Key ' + FAL_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(60000) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.status_url) { console.error(model, r.status, JSON.stringify(j).slice(0, 300)); throw new Error('The AI is busy right now. Try again in a moment.'); }
+  for (let i = 0; i < 120; i++) { await new Promise(x => setTimeout(x, 5000));
+    const st = await (await fetch(j.status_url, { headers: { Authorization: 'Key ' + FAL_KEY } })).json().catch(() => ({}));
+    if (st.status === 'COMPLETED') { const out = await (await fetch(j.response_url, { headers: { Authorization: 'Key ' + FAL_KEY } })).json(); if (out.detail) throw new Error('The video could not be made. Try another photo.'); return out; }
+    if (st.status && !['IN_QUEUE', 'IN_PROGRESS'].includes(st.status)) throw new Error('The video could not be made. Try again.'); }
+  throw new Error('The video took too long. Try again.');
+}
+const VID_DIR = path.join(DATA_DIR, 'vid'); fs.mkdirSync(VID_DIR, { recursive: true });
+const VIDEO_CREDITS = +(process.env.VIDEO_CREDITS || 8);
 
 // ---------- http helpers ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon' };
@@ -124,7 +136,23 @@ const server = http.createServer(async (req, res) => {
       if (M('POST', '/api/logout')) { for (const [k, v] of Object.entries(db.sessions)) if (v === me.name && k === (req.headers.authorization || '').replace(/^Bearer /, '')) delete db.sessions[k]; save(); return send(res, 200, { ok: true }); }
 
       // ----- AI tools (use credits) -----
-      if ((m = M('POST', /^\/api\/ai\/(background|erase|expand|upscale)$/))) {
+      if (M('POST', '/api/ai/video')) {
+        if (!aiReady()) return send(res, 503, { error: 'AI tools are not set up yet.' });
+        if (creditsLeft(me) < VIDEO_CREDITS) return send(res, 402, { error: `A product video needs ${VIDEO_CREDITS} AI credits and you have ${creditsLeft(me)} left this month.`, needCredits: true });
+        if (limited('vid:' + me.name, 6, 36e5)) return send(res, 429, { error: 'You made several videos in the last hour: try again later.' });
+        const src = imgId(b.image); if (!src) return send(res, 400, { error: 'Image not found.' });
+        const motion = clean(b.prompt, 300) || 'Slow, smooth camera orbit around the product, soft studio light, subtle reflections, premium commercial look. The product stays exactly the same.';
+        const ar = ['1:1', '9:16', '16:9'].includes(b.aspect) ? b.aspect : '1:1';
+        const job = { id: id(10), owner: me.name, status: 'working', created: Date.now() }; db.jobs = db.jobs || {}; db.jobs[job.id] = job; spend(me, VIDEO_CREDITS); save();
+        (async () => { try {
+          let buf; if (DEMO) { await new Promise(x => setTimeout(x, 1500)); buf = Buffer.from('demo'); }
+          else { const out = await falQueue('fal-ai/kling-video/v2.1/standard/image-to-video', { image_url: imgUrl(req, src), prompt: motion, duration: '5', aspect_ratio: ar, negative_prompt: 'blur, distort, low quality, changing the product, text' }); const r = await fetch(out.video.url, { signal: AbortSignal.timeout(120000) }); buf = Buffer.from(await r.arrayBuffer()); }
+          const f = id(9) + '.mp4'; fs.writeFileSync(path.join(VID_DIR, f), buf); Object.assign(job, { status: 'done', url: '/vid/' + f });
+        } catch (e) { Object.assign(job, { status: 'failed', error: e.message }); const u = db.users[me.name]; if (u) spend(u, -VIDEO_CREDITS); } save(); })();
+        return send(res, 200, { job: job.id, credits: creditsLeft(me) });
+      }
+      if ((m = M('GET', /^\/api\/ai\/video\/([\w-]+)$/))) { const j = (db.jobs || {})[m[1]]; if (!j || j.owner !== me.name) return send(res, 404, { error: 'Not found' }); return send(res, 200, { status: j.status, url: j.url || null, error: j.error || null, credits: creditsLeft(me) }); }
+      if ((m = M('POST', /^\/api\/ai\/(background|erase|expand|upscale|edit|model)$/))) {
         if (!aiReady()) return send(res, 503, { error: 'AI tools are not set up yet.' });
         const tool = m[1], n = tool === 'background' ? Math.max(1, Math.min(4, +b.num || 4)) : 1;
         if (creditsLeft(me) < n) return send(res, 402, { error: `This needs ${n} AI credit${n > 1 ? 's' : ''} and you have ${creditsLeft(me)} left this month.`, needCredits: true });
@@ -141,6 +169,11 @@ const server = http.createServer(async (req, res) => {
           } else if (tool === 'erase') {
             const mask = imgId(b.mask); if (!mask) return send(res, 400, { error: 'Paint over what to remove.' });
             if (DEMO) urls = [null]; else { const j = await fal('fal-ai/bria/eraser', { image_url: imgUrl(req, src), mask_url: imgUrl(req, mask), mask_type: 'manual' }); urls = [j.image.url]; }
+          } else if (tool === 'edit' || tool === 'model') {
+            const ask = clean(b.prompt, 400);
+            if (tool === 'edit' && ask.length < 3) return send(res, 400, { error: 'Write what to change, for example "add steam rising from the cup".' });
+            const prompt = tool === 'edit' ? ask : `Show this exact product worn or held by ${clean(b.who, 80) || 'a professional fashion model'} ${clean(b.where, 80) || 'in a bright photo studio'}. Photorealistic e-commerce photo. Keep the product's shape, colours, print and logo exactly the same.${ask ? ' ' + ask : ''}`;
+            if (DEMO) urls = [null]; else { const j = await fal('fal-ai/flux-pro/kontext', { image_url: imgUrl(req, src), prompt, num_images: 1, output_format: 'png', safety_tolerance: '2' }); urls = (j.images || []).map(x => x.url).slice(0, 1); }
           } else if (tool === 'upscale') {
             if (DEMO) urls = [null]; else { const j = await fal('fal-ai/esrgan', { image_url: imgUrl(req, src), scale: 2, model: 'RealESRGAN_x4plus', output_format: 'png' }); urls = [j.image.url]; }
           } else {
@@ -211,6 +244,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     // images (public: fal needs to download them)
+    if (p.startsWith('/vid/')) {
+      const f0 = p.slice(5); if (!/^[\w-]{12}\.mp4$/.test(f0)) { res.writeHead(404); return res.end(); }
+      const f = path.join(VID_DIR, f0); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+      const size = fs.statSync(f).size, range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+      if (range) { const a = +range[1] || 0, z = range[2] ? +range[2] : size - 1; res.writeHead(206, { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${a}-${z}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': z - a + 1 }); return fs.createReadStream(f, { start: a, end: z }).pipe(res); }
+      res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000' }); return fs.createReadStream(f).pipe(res);
+    }
     if ((p.startsWith('/img/'))) {
       const iid = p.slice(5); if (!/^[\w-]{10,20}\.(png|jpg|webp)$/.test(iid)) { res.writeHead(404); return res.end(); }
       const f = path.join(IMG_DIR, iid); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }

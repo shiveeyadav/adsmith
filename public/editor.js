@@ -3,7 +3,7 @@
 (function () {
   let E = null; // current editor state
   const clone = o => JSON.parse(JSON.stringify(o));
-  const RAIL = [['templates', '🧩', 'Templates'], ['bg', '🖼️', 'Background'], ['ai', '✨', 'AI scenes'], ['photos', '📦', 'Photos'], ['text', 'T', 'Text'], ['elements', '⭐', 'Elements'], ['retouch', '🧽', 'Retouch'], ['brand', '🎨', 'Brand'], ['layers', '☰', 'Layers']];
+  const RAIL = [['templates', '🧩', 'Templates'], ['bg', '🖼️', 'Background'], ['ai', '✨', 'AI scenes'], ['magic', '🪄', 'AI magic'], ['photos', '📦', 'Photos'], ['text', 'T', 'Text'], ['elements', '⭐', 'Elements'], ['retouch', '🧽', 'Retouch'], ['brand', '🎨', 'Brand'], ['layers', '☰', 'Layers']];
   const SHADOWS = [['none', 'None'], ['soft', 'Soft'], ['hard', 'Hard'], ['floating', 'Floating'], ['reflection', 'Reflection']];
 
   window.leaveEditor = function () { if (!E) return; if (E.dirty) saveNow(); window.removeEventListener('resize', E.onResize); document.removeEventListener('keydown', E.onKey); E = null; };
@@ -12,7 +12,7 @@
     let doc, name = 'Untitled design', extra = {};
     if (pid === 'new') { const s = JSON.parse(sessionStorage.getItem('as_new') || 'null'); if (!s) return go('/designs'); doc = s.doc; name = s.name || name; extra = s; }
     else { if (!me) return go('/login?next=' + encodeURIComponent(location.pathname)); try { const p = await api('projects/' + pid); doc = p.doc; name = p.name; } catch (e) { toast(e.message); return go('/designs'); } }
-    E = { pid, name, doc, sel: null, hist: [], fut: [], dirty: false, zoom: 1, tab: ({ ai: 'ai', retouch: 'retouch', enhance: 'retouch', templates: 'templates', shadow: 'bg', blur: 'bg' })[extra.tool] || (pid === 'new' && extra.product ? 'templates' : 'bg'), orig: extra.orig || null, results: [], uploads: [], mode: null };
+    E = { pid, name, doc, sel: null, hist: [], fut: [], dirty: false, zoom: 1, tab: ({ ai: 'ai', magic: 'magic', retouch: 'retouch', enhance: 'retouch', templates: 'templates', shadow: 'bg', blur: 'bg' })[extra.tool] || (pid === 'new' && extra.product ? 'templates' : 'bg'), orig: extra.orig || null, results: [], uploads: [], mode: null };
     $('#view').innerHTML = `<div class="ed">
       <div class="etop"><a class="ib" href="/designs" data-nav aria-label="Back to my designs" title="My designs">←</a><input class="name" id="ename" value="${esc(name)}" aria-label="Design name" maxlength="80">
         <button class="ib" id="undo" aria-label="Undo" title="Undo (⌘Z)">↶</button><button class="ib" id="redo" aria-label="Redo" title="Redo (⇧⌘Z)">↷</button><span class="sp"></span><span class="saved" id="saved"></span>
@@ -37,7 +37,7 @@
   function snap() { E.hist.push(JSON.stringify(E.doc)); if (E.hist.length > 80) E.hist.shift(); E.fut = []; }
   function undo() { if (!E.hist.length) return; E.fut.push(JSON.stringify(E.doc)); E.doc = JSON.parse(E.hist.pop()); after(); }
   function redo() { if (!E.fut.length) return; E.hist.push(JSON.stringify(E.doc)); E.doc = JSON.parse(E.fut.pop()); after(); }
-  function after() { if (E.sel && !E.doc.layers.find(l => l.id === E.sel)) E.sel = null; AS.preload(E.doc).then(draw); draw(); props(); dirty(); if (['layers', 'bg'].includes(E.tab)) panel(); }
+  function after() { if (E.sel && !E.doc.layers.find(l => l.id === E.sel)) E.sel = null; AS.preload(E.doc).then(draw); draw(); props(); dirty(); if (['layers', 'bg', 'magic'].includes(E.tab)) panel(); }
   function change(fn, keep) { if (!keep) snap(); fn(); after(); }
   let saveT;
   function dirty() { E.dirty = true; status(); clearTimeout(saveT); saveT = setTimeout(saveNow, 1500); }
@@ -222,6 +222,29 @@
       $$('[data-ep]', P).forEach(c => { const ls = AS.ELEMENTS[+c.dataset.ep].make().map(o => ({ id: AS.uid(), rot: 0, x: 100, y: 100, ...o })); ls.forEach(l => { if (l.type === 'text') { l.size *= .45; } else { l.w *= .5; l.h *= .5; } AS.measure(l); const k = Math.min(1, 170 / Math.max(l.w, l.h)); if (k < 1) { if (l.type === 'text') l.size *= k; else { l.w *= k; l.h *= k; } } });
         AS.render(c.getContext('2d'), { w: 200, h: 200, bg: { type: 'color', color: '#f2f1f6' }, layers: ls }, 1); });
       $$('[data-el]', P).forEach(b => b.onclick = () => addLayers(AS.ELEMENTS[+b.dataset.el].make()));
+    } else if (t === 'magic') {
+      const p = product(), QUICK = ['Add steam rising from it', 'Golden hour sunlight', 'Add fresh water drops', 'Put it on a rustic wooden table', 'Add a sprig of fresh mint next to it', 'Make the background look like a cosy kitchen'];
+      const SW = ['#e23b3b', '#f08c2e', '#f2c94c', '#3bb273', '#2f80ed', '#6a4cf0', '#e05fa8', '#1d1d1f', '#8b5e3c', '#ffffff'];
+      P.innerHTML = `<h4>Edit with AI 🪄</h4><p class="hint">Say what to change in your own words and the AI edits the photo. Your product stays the same.</p>
+        <textarea id="mep" rows="3" maxlength="400" placeholder="e.g. add steam rising from the cup"></textarea>
+        <div class="chips">${QUICK.map(q => `<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+        <button class="btn go" id="mego">Apply edit <span class="credit">1 credit</span></button>
+        <h4 style="margin-top:22px">Recolor 🎨</h4><p class="hint">${p ? 'Change the colour of your product instantly. Free, and you can reset it.' : 'Add a product photo first.'}</p>
+        ${p ? `<div class="sw">${SW.map(c => `<button class="swc" data-c="${c}" style="background:${c}" aria-label="Recolor to ${c}"></button>`).join('')}<label class="swc pick" aria-label="Pick any colour"><input type="color" id="mcol" value="#2f80ed"></label></div>
+        <label class="hint" for="mstr">Strength</label><input type="range" id="mstr" min="20" max="100" value="85"><button class="btn ghost small" id="mres" ${p.origSrc ? '' : 'disabled'}>Reset colour</button>` : ''}
+        <h4 style="margin-top:22px">Virtual model 👗</h4><p class="hint">Shows your product worn or held by a lifelike model, no photo shoot needed. Best for clothes, bags, jewellery, cosmetics and drinks.</p>
+        <div class="row2"><select id="mwho" aria-label="Model"><option value="a young woman model">Woman</option><option value="a young man model">Man</option><option value="a smiling middle-aged woman">Woman 40+</option><option value="a stylish older man">Man 50+</option><option value="a hand model, only elegant hands visible">Hands only</option></select>
+        <select id="mwhere" aria-label="Setting"><option value="in a bright photo studio with a plain light background">Studio</option><option value="on a sunny city street">City street</option><option value="at a sunny beach">Beach</option><option value="in a cosy modern living room">At home</option><option value="in a cafe with soft daylight">Cafe</option></select></div>
+        <button class="btn go" id="mmod">Show on a model <span class="credit">1 credit</span></button>
+        <h4 style="margin-top:22px">Product video 🎬</h4><p class="hint">Turns your design into a 5-second video for ads, Reels and TikTok. Takes 1 to 3 minutes.</p>
+        <div class="row2"><select id="mmot" aria-label="Motion"><option value="">Slow camera orbit</option><option value="Slow cinematic push-in towards the product, shallow depth of field, soft light. The product stays exactly the same.">Zoom in</option><option value="The product turns slowly on a turntable, studio light sweeping across it. The product stays exactly the same.">Turntable spin</option><option value="The product floats gently up and down with soft light rays and floating particles. The product stays exactly the same.">Floating</option><option value="Gentle steam, light breeze and natural movement in the scene around the product, camera almost still. The product stays exactly the same.">Living scene</option></select>
+        <select id="mar" aria-label="Video shape"><option value="1:1">Square 1:1</option><option value="9:16">Story 9:16</option><option value="16:9">Wide 16:9</option></select></div>
+        <button class="btn go" id="mvid">Make video <span class="credit">${E.videoCredits || 8} credits</span></button><div id="mvout">${(E.videos || []).map(vidCard).join('')}</div>`;
+      $$('[data-q]').forEach(b => b.onclick = () => { $('#mep').value = b.dataset.q; $('#mep').focus(); });
+      $('#mego').onclick = () => aiFlat('edit', { prompt: $('#mep').value.trim() }, 'Editing with AI…');
+      $('#mmod').onclick = () => aiFlat('model', { who: $('#mwho').value, where: $('#mwhere').value }, 'Putting it on a model…');
+      $('#mvid').onclick = makeVideo;
+      if (p) { $$('.swc[data-c]').forEach(b => b.onclick = () => recolor(b.dataset.c)); $('#mcol').onchange = e2 => recolor(e2.target.value); $('#mres').onclick = () => { change(() => { p.src = p.origSrc; delete p.origSrc; }); panel(); }; }
     } else if (t === 'retouch') {
       P.innerHTML = `<h4>Magic Retouch 🧽</h4><p class="hint">Brush over anything you want gone: dust, a price sticker, a cable, a person in the back. The AI fills the spot in.</p>
         <p class="hint">Retouch works on the whole picture, so your design becomes one image afterwards (you can undo).</p>
@@ -255,6 +278,31 @@
     else if (t === 'blur' && E.orig) { const o = E.orig, im = await AS.load(o.url); const W = E.doc.w, H = E.doc.h, ow = im.naturalWidth, oh = im.naturalHeight, k = Math.max(W / ow, H / oh), ox = (W - ow * k) / 2, oy = (H - oh * k) / 2;
       change(() => { E.doc.bg = { type: 'image', src: o.url, blur: 14 }; if (p && o.at) { const r = p.h / p.w; p.w = o.at.fw * ow * k; p.h = p.w * r; p.x = ox + o.at.cx * ow * k; p.y = oy + o.at.cy * oh * k; p.rot = 0; } if (p) p.shadow = 'none'; }); panel(); toast('Background blurred. Drag the slider to change how much.'); }
     else if (t === 'enhance') { const b = $('#upgo'); if (b) { b.scrollIntoView({ block: 'center' }); b.classList.add('pulse'); } }
+  }
+  // ---------- AI magic ----------
+  const vidCard = v => `<div class="vcard"><video src="${esc(v.url)}" controls playsinline loop muted></video><a class="btn small" href="${esc(v.url)}" download="adsmith-video.mp4">⬇ Download MP4</a></div>`;
+  async function aiFlat(tool, body, msg) { // edits the whole picture; layers can come back with undo
+    if (needLogin('AI magic needs a free account.')) return; if (tool === 'edit' && (body.prompt || '').length < 3) return toast('Write what to change first.');
+    if (me.credits < 1) return creditsModal(1); busy(msg + ' (20–40 s)');
+    try { const img = await AS.exportBlob(E.doc, { type: 'image/png' }), up = await uploadBlob(img), j = await api('ai/' + tool, { body: { image: up.id, ...body } }); me.credits = j.credits; who(); await AS.load(j.images[0].url);
+      change(() => { E.doc.bg = { type: 'image', src: j.images[0].url }; E.doc.layers = []; }); busy(); panel(); toast('Done! Undo brings your layers back.');
+    } catch (err) { busy(); err.needCredits ? creditsModal(1) : toast(err.message, 4000); }
+  }
+  async function recolor(color) {
+    const p = product(); if (!p) return; const base = p.origSrc || p.src, im = await AS.load(base), w = im.naturalWidth, h = im.naturalHeight, c = AS.canvas(w, h), x = c.getContext('2d');
+    x.drawImage(im, 0, 0); x.globalCompositeOperation = 'color'; x.globalAlpha = (+($('#mstr') || {}).value || 85) / 100; x.fillStyle = color; x.fillRect(0, 0, w, h);
+    x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0);
+    busy('Recoloring…'); try { const up = await uploadBlob(await new Promise(r => c.toBlob(r, 'image/png'))); await AS.load(up.url); change(() => { if (!p.origSrc) p.origSrc = base; p.src = up.url; }); busy(); panel(); } catch (err) { busy(); toast(err.message); }
+  }
+  async function makeVideo() {
+    if (needLogin('Product videos need a free account.')) return; const need = E.videoCredits || 8; if (me.credits < need) return creditsModal(need);
+    const btn = $('#mvid'); btn.disabled = true; btn.innerHTML = '<span class="spn"></span> Making your video… (1–3 min)';
+    try { const img = await AS.exportBlob(E.doc, { type: 'image/png' }), up = await uploadBlob(img), j = await api('ai/video', { body: { image: up.id, prompt: $('#mmot').value, aspect: $('#mar').value } }); me.credits = j.credits; who();
+      for (let i = 0; i < 90; i++) { await new Promise(r => setTimeout(r, 4000)); const s = await api('ai/video/' + j.job);
+        if (s.status === 'done') { E.videos = [{ url: s.url }, ...(E.videos || [])]; if ($('#mvout')) $('#mvout').innerHTML = E.videos.map(vidCard).join(''); toast('Your video is ready 🎬'); break; }
+        if (s.status === 'failed') { me.credits = s.credits; who(); throw new Error((s.error || 'The video failed.') + ' Your credits were returned.'); } }
+    } catch (err) { err.needCredits ? creditsModal(need) : toast(err.message, 5000); }
+    if ($('#mvid')) { $('#mvid').disabled = false; $('#mvid').innerHTML = `Make video <span class="credit">${need} credits</span>`; }
   }
   async function enhance() {
     if (needLogin('Enhance needs a free account.')) return; const l = (selLayer() && selLayer().type === 'image' ? selLayer() : product()) || (E.doc.bg && E.doc.bg.type === 'image' ? E.doc.bg : null);
