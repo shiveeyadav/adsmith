@@ -232,6 +232,8 @@
         <h4 style="margin-top:22px">Recolor 🎨</h4><p class="hint">${p ? 'Change the colour of your product instantly. Free, and you can reset it.' : 'Add a product photo first.'}</p>
         ${p ? `<div class="sw">${SW.map(c => `<button class="swc" data-c="${c}" style="background:${c}" aria-label="Recolor to ${c}"></button>`).join('')}<label class="swc pick" aria-label="Pick any colour"><input type="color" id="mcol" value="#2f80ed"></label></div>
         <label class="hint" for="mstr">Strength</label><input type="range" id="mstr" min="20" max="100" value="85"><button class="btn ghost small" id="mres" ${p.origSrc ? '' : 'disabled'}>Reset colour</button>` : ''}
+        <h4 style="margin-top:22px">Relight 💡</h4><p class="hint">Give the photo new lighting. The product stays the same.</p>
+        <div class="chips">${[['studio', 'Studio'], ['window', 'Window light'], ['golden', 'Golden hour'], ['top', 'Overhead'], ['dramatic', 'Dramatic'], ['neon', 'Neon']].map(([k, n]) => `<button class="chip" data-light="${k}">${n}</button>`).join('')}</div><p class="hint"><span class="credit">1 credit</span> each</p>
         <h4 style="margin-top:22px">Virtual model 👗</h4><p class="hint">Shows your product worn or held by a lifelike model, no photo shoot needed. Best for clothes, bags, jewellery, cosmetics and drinks.</p>
         <div class="row2"><select id="mwho" aria-label="Model"><option value="a young woman model">Woman</option><option value="a young man model">Man</option><option value="a smiling middle-aged woman">Woman 40+</option><option value="a stylish older man">Man 50+</option><option value="a hand model, only elegant hands visible">Hands only</option></select>
         <select id="mwhere" aria-label="Setting"><option value="in a bright photo studio with a plain light background">Studio</option><option value="on a sunny city street">City street</option><option value="at a sunny beach">Beach</option><option value="in a cosy modern living room">At home</option><option value="in a cafe with soft daylight">Cafe</option></select></div>
@@ -242,6 +244,7 @@
         <button class="btn go" id="mvid">Make video <span class="credit">${E.videoCredits || 8} credits</span></button><div id="mvout">${(E.videos || []).map(vidCard).join('')}</div>`;
       $$('[data-q]').forEach(b => b.onclick = () => { $('#mep').value = b.dataset.q; $('#mep').focus(); });
       $('#mego').onclick = () => aiFlat('edit', { prompt: $('#mep').value.trim() }, 'Editing with AI…');
+      $$('[data-light]').forEach(b => b.onclick = () => aiFlat('relight', { light: b.dataset.light }, 'Relighting…'));
       $('#mmod').onclick = () => aiFlat('model', { who: $('#mwho').value, where: $('#mwhere').value }, 'Putting it on a model…');
       $('#mvid').onclick = makeVideo;
       if (p) { $$('.swc[data-c]').forEach(b => b.onclick = () => recolor(b.dataset.c)); $('#mcol').onchange = e2 => recolor(e2.target.value); $('#mres').onclick = () => { change(() => { p.src = p.origSrc; delete p.origSrc; }); panel(); }; }

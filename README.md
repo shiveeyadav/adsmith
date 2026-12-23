@@ -1,6 +1,6 @@
 # AdSmith
 
-AI product photos for online sellers, in the spirit of Photoroom: background remover, AI scenes, instant shadows, templates and badges, resize for every marketplace, Magic Retouch, AI Expand, batch editing with ZIP download, brand kit, and Free / Pro / Business plans with Stripe.
+AI product photos for online sellers, in the spirit of Photoroom: background remover, AI scenes, instant shadows, templates and badges, resize for every marketplace, Magic Retouch, AI Expand, AI Relight (6 lighting styles), virtual model, product video, upscale, batch editing with ZIP download, brand kit, and Free / Pro / Business plans with Stripe.
 
 Zero dependencies (Node 18+). `node server.js`
 

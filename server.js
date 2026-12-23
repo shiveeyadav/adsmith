@@ -179,7 +179,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { job: job.id, credits: creditsLeft(me) });
       }
       if ((m = M('GET', /^\/api\/ai\/video\/([\w-]+)$/))) { const j = (db.jobs || {})[m[1]]; if (!j || j.owner !== me.name) return send(res, 404, { error: 'Not found' }); return send(res, 200, { status: j.status, url: j.url || null, error: j.error || null, credits: creditsLeft(me) }); }
-      if ((m = M('POST', /^\/api\/ai\/(background|erase|expand|upscale|edit|model)$/))) {
+      if ((m = M('POST', /^\/api\/ai\/(background|erase|expand|upscale|edit|model|relight)$/))) {
         if (!aiReady()) return send(res, 503, { error: 'AI tools are not set up yet.' });
         const tool = m[1], n = tool === 'background' ? Math.max(1, Math.min(4, +b.num || 4)) : 1;
         if (creditsLeft(me) < n) return send(res, 402, { error: `This needs ${n} AI credit${n > 1 ? 's' : ''} and you have ${creditsLeft(me)} left this month.`, needCredits: true });
@@ -196,6 +196,10 @@ const server = http.createServer(async (req, res) => {
           } else if (tool === 'erase') {
             const mask = imgId(b.mask); if (!mask) return send(res, 400, { error: 'Paint over what to remove.' });
             if (DEMO) urls = [null]; else { const j = await fal('fal-ai/bria/eraser', { image_url: imgUrl(req, src), mask_url: imgUrl(req, mask), mask_type: 'manual' }); urls = [j.image.url]; }
+          } else if (tool === 'relight') { // Photoroom-style relight: new lighting, same product
+            const L = { studio: 'soft, even studio lighting from a large softbox, gentle shadows, clean and bright', golden: 'warm golden-hour sunlight from the side, long soft shadows, warm glow', dramatic: 'dramatic low-key lighting from one side, deep shadows and a crisp highlight, moody', neon: 'colourful neon lighting in pink and blue, reflections on the surfaces, night mood', window: 'natural window daylight from the left, soft and airy', top: 'bright overhead light, short shadow directly under the product, crisp' }[b.light] || '';
+            if (!L) return send(res, 400, { error: 'Pick a lighting style.' });
+            if (DEMO) urls = [null]; else { const j = await fal('fal-ai/flux-pro/kontext', { image_url: imgUrl(req, src), prompt: `Relight this photo with ${L}. Keep the product, its shape, colours, label and text exactly the same and keep the composition. Only change the lighting and the shadows.`, num_images: 1, output_format: 'png', safety_tolerance: '2' }); urls = (j.images || []).map(x => x.url).slice(0, 1); }
           } else if (tool === 'edit' || tool === 'model') {
             const ask = clean(b.prompt, 400);
             if (tool === 'edit' && ask.length < 3) return send(res, 400, { error: 'Write what to change, for example "add steam rising from the cup".' });
