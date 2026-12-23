@@ -220,4 +220,4 @@ function route() {
   ({ '/': home, '/login': loginPage, '/designs': designs, '/plans': plansPage, '/batch': batchPage, '/brand': brandPage }[p] || home)();
   scrollTo(0, 0);
 }
-(async () => { try { INFO = await (await fetch('/api/info')).json(); } catch (_) {} await loadMe(); route(); })();
+(async () => { try { INFO = await (await fetch('/api/info')).json(); } catch (_) {} if (INFO.paused) document.body.insertAdjacentHTML('afterbegin', '<div style="background:#ffe08a;color:#1c1a14;text-align:center;padding:9px 16px;font-weight:600;font-size:14px">Our AI tools are paused for maintenance for a short while. Editing, resizing and exports still work.</div>'); await loadMe(); route(); })();

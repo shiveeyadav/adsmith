@@ -59,15 +59,17 @@ function storeImage(buf, owner, kind) {
 const imgUrl = (req, iid) => (PUBLIC_URL || `${(req.headers['x-forwarded-proto'] || 'http').split(',')[0]}://${req.headers['x-forwarded-host'] || req.headers.host}`) + '/img/' + iid;
 const imgId = v => { const m = String(v || '').match(/([\w-]{10,20}\.(?:png|jpg|webp))$/); return m && db.images[m[1]] && fs.existsSync(path.join(IMG_DIR, m[1])) ? m[1] : null; };
 async function fetchImage(url) { const r = await fetch(url, { signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error('Could not download the result'); return Buffer.from(await r.arrayBuffer()); }
+let AI_DOWN = 0; const aiPaused = () => Date.now() - AI_DOWN < 3 * 3600e3; // fal out of balance: say so clearly and stop selling plans for a while
+function falFail(model, r, j) { console.error(model, r.status, JSON.stringify(j).slice(0, 300)); if (r.status === 402 || r.status === 403 || /balance|locked/i.test(JSON.stringify(j))) { AI_DOWN = Date.now(); return new Error('Our AI tools are paused for maintenance for a short while. Nothing was taken from your credits. Please try again later.'); } return new Error('The AI is busy right now. Try again in a moment.'); }
 async function fal(model, input) {
   const r = await fetch('https://fal.run/' + model, { method: 'POST', headers: { Authorization: 'Key ' + FAL_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(180000) });
-  const j = await r.json().catch(() => ({})); if (!r.ok) { console.error(model, r.status, JSON.stringify(j).slice(0, 300)); throw new Error('The AI is busy right now. Try again in a moment.'); } return j;
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw falFail(model, r, j); AI_DOWN = 0; return j;
 }
 const aiReady = () => DEMO || !!FAL_KEY;
 // long AI jobs (product videos) go through fal's queue: submit now, poll until ready
 async function falQueue(model, input) {
   const r = await fetch('https://queue.fal.run/' + model, { method: 'POST', headers: { Authorization: 'Key ' + FAL_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(60000) });
-  const j = await r.json().catch(() => ({})); if (!r.ok || !j.status_url) { console.error(model, r.status, JSON.stringify(j).slice(0, 300)); throw new Error('The AI is busy right now. Try again in a moment.'); }
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.status_url) throw falFail(model, r, j); AI_DOWN = 0;
   for (let i = 0; i < 120; i++) { await new Promise(x => setTimeout(x, 5000));
     const st = await (await fetch(j.status_url, { headers: { Authorization: 'Key ' + FAL_KEY } })).json().catch(() => ({}));
     if (st.status === 'COMPLETED') { const out = await (await fetch(j.response_url, { headers: { Authorization: 'Key ' + FAL_KEY } })).json(); if (out.detail) throw new Error('The video could not be made. Try another photo.'); return out; }
@@ -99,7 +101,7 @@ const server = http.createServer(async (req, res) => {
       let b = {}; if (!isUpload && raw.length) { try { b = JSON.parse(raw.toString()); } catch (_) { return send(res, 400, { error: 'Bad request' }); } }
       const M = (m, re) => req.method === m && (typeof re === 'string' ? p === re : p.match(re)); let m;
 
-      if (M('GET', '/api/info')) return send(res, 200, { ai: aiReady(), payments: !!STRIPE, currency: CURRENCY, guestCutouts: GUEST_CUTOUTS, plans: Object.entries(PLANS).map(([k, v]) => ({ id: k, ...v })) });
+      if (M('GET', '/api/info')) return send(res, 200, { paused: aiPaused(), ai: aiReady(), payments: !!STRIPE, currency: CURRENCY, guestCutouts: GUEST_CUTOUTS, plans: Object.entries(PLANS).map(([k, v]) => ({ id: k, ...v })) });
       if (M('POST', '/api/register') || M('POST', '/api/login')) {
         if (limited('auth:' + ip, 20, 6e5)) return send(res, 429, { error: 'Too many tries. Wait a few minutes.' });
         const name = clean(b.name, 24).toLowerCase(), pw = String(b.password || '');
@@ -215,6 +217,7 @@ const server = http.createServer(async (req, res) => {
       if (M('POST', '/api/billing/checkout')) {
         const plan = b.plan === 'business' ? 'business' : b.plan === 'pro' ? 'pro' : null; if (!plan) return send(res, 400, { error: 'Pick a plan.' });
         if (!STRIPE) return send(res, 400, { error: 'Paid plans are not switched on yet.' });
+        if (aiPaused()) return send(res, 503, { error: 'Our AI tools are paused for maintenance for a short while, so upgrades are paused too. Please come back later. You have not been charged.' });
         if (planOf(me) === plan) return send(res, 400, { error: `You are already on ${PLANS[plan].name}.` });
         if (me.sub && planOf(me) !== 'free') return send(res, 400, { error: 'Change or cancel your current plan from Manage billing first.' });
         try { const j = await stripe('checkout/sessions', { mode: 'subscription', success_url: base(req) + '/plans?paid={CHECKOUT_SESSION_ID}', cancel_url: base(req) + '/plans', client_reference_id: me.name, 'metadata[user]': me.name, 'metadata[plan]': plan,
