@@ -7,7 +7,7 @@ with sync_playwright() as p:
         pg=br.new_context(viewport=vp).new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
         pg.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(status=200,content_type='text/css',body=''))
         import random; u='qm'+str(random.randint(1000,9999))
-        pg.goto(U+'/'); pg.evaluate("fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'%s',password:'secret123'})}).then(r=>r.json()).then(j=>localStorage.setItem('as_tok',j.token))"%u); pg.wait_for_timeout(700)
+        pg.goto(U+'/'); pg.evaluate("fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'%s',password:'secret123',email:'%s@x.io'})}).then(r=>r.json()).then(j=>localStorage.setItem('as_tok',j.token))"%(u,u)); pg.wait_for_timeout(700)
         pg.goto(U+'/'); pg.wait_for_selector('[data-tool="magic"]'); ok(pg.locator('[data-tool="magic"]').count()==4,name+' home: 4 new AI magic tools')
         with pg.expect_file_chooser() as fc: pg.click('[data-tool="magic"] >> nth=0')
         fc.value.set_files(JPG); pg.wait_for_url('**/edit/new'); pg.wait_for_selector('#mego'); ok(True,name+' opens on AI magic tab')

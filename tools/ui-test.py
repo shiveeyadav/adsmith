@@ -31,7 +31,7 @@ with sync_playwright() as p:
         ok(open(d.value.path(),'rb').read(2)==b'PK',name+' multi-size ZIP')
         pg.keyboard.press('Escape')
         # sign up from the editor, design gets saved
-        pg.goto(U+'/login?new=1'); pg.fill('#au','as'+name+str(int(time.time())%100000)); pg.fill('#ap','secret123'); pg.click('#af button[type=submit]'); pg.wait_for_url('**/designs')
+        pg.goto(U+'/login?new=1'); uu='as'+name+str(int(time.time())%100000); pg.fill('#au',uu); pg.fill('#aem',uu+'@x.io'); pg.fill('#ap','secret123'); pg.click('#af button[type=submit]'); pg.wait_for_url('**/designs')
         with pg.expect_file_chooser() as fc: pg.click('#upl')
         fc.value.set_files(JPG); pg.wait_for_url('**/edit/*',timeout=20000); pg.wait_for_timeout(2500)
         ok('/edit/new' not in pg.url,name+' logged-in design saved: '+pg.url.split('/')[-1])

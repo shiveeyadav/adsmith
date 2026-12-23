@@ -21,7 +21,8 @@ function who() {
   const w = $('#who'); if (!w) return;
   w.innerHTML = me ? `<span class="cred" title="AI credits left this month"><b>${me.credits}</b> AI credits</span>${me.plan === 'free' ? '<a class="btn small" href="/plans" data-nav>Upgrade</a>' : ''}<button class="btn small ghost" id="mm">@${esc(me.name)} ▾</button>`
     : `<a class="btn small ghost" href="/login" data-nav>Log in</a><a class="btn small go" href="/login?new=1" data-nav>Start free</a>`;
-  if ($('#mm')) $('#mm').onclick = e => { e.stopPropagation(); $('.menu')?.remove(); document.body.insertAdjacentHTML('beforeend', `<div class="menu"><a href="/designs" data-nav>My designs</a><a href="/batch" data-nav>Batch editor</a><a href="/brand" data-nav>Brand kit</a><a href="/plans" data-nav>Plan & billing</a><button id="lo">Log out</button></div>`);
+  if ($('#mm')) $('#mm').onclick = e => { e.stopPropagation(); $('.menu')?.remove(); document.body.insertAdjacentHTML('beforeend', `<div class="menu"><a href="/designs" data-nav>My designs</a><a href="/batch" data-nav>Batch editor</a><a href="/brand" data-nav>Brand kit</a><a href="/plans" data-nav>Plan & billing</a><button id="em">${me.email ? 'Account e-mail' : '⚠ Add your e-mail'}</button><button id="lo">Log out</button></div>`);
+    $('#em').onclick = () => { $('.menu')?.remove(); emailModal(); };
     $('#lo').onclick = async () => { try { await api('logout', { body: {} }); } catch (_) {} token = ''; localStorage.removeItem('as_tok'); me = null; who(); go('/'); }; };
 }
 document.addEventListener('click', e => { if (!e.target.closest('.menu,#mm')) $('.menu')?.remove(); });
@@ -31,13 +32,28 @@ window.needLogin = function (why = 'Create a free account to continue.') {
   modal(`<h3>${esc(why)}</h3><p class="dim">It's free: your designs are saved and you get ${INFO.plans ? INFO.plans[0].credits : 10} AI credits every month.</p><div class="row"><a class="btn go" href="/login?new=1&next=${encodeURIComponent(location.pathname)}" id="nl1">Create free account</a><a class="btn" href="/login?next=${encodeURIComponent(location.pathname)}" id="nl2">Log in</a></div>`);
   $$('#nl1,#nl2').forEach(a => a.onclick = e => { e.preventDefault(); closeModal(); window.AS_pendingSave = true; go(a.getAttribute('href')); }); return true;
 };
+function forgotPage() {
+  const t = new URLSearchParams(location.search).get('t'), reset = location.pathname === '/reset';
+  $('#view').innerHTML = `<div class="auth"><h1>${reset ? 'Choose a new password' : 'Forgot your password?'}</h1><p class="dim">${reset ? 'At least 6 characters.' : 'Type your username or the e-mail on your account. We will e-mail you a link to choose a new password.'}</p>
+    <form id="ff">${reset ? '<label class="lab" for="fp">New password</label><input id="fp" type="password" minlength="6" autocomplete="new-password" required>' : '<label class="lab" for="fw">Username or e-mail</label><input id="fw" type="text" autocomplete="username" required>'}
+    <div class="row" style="margin-top:16px"><button class="btn go" type="submit">${reset ? 'Save new password' : 'Send me a link'}</button><a href="/login" data-nav class="small">Back to log in</a></div><p class="small" id="fm"></p></form></div>`;
+  $('#ff').onsubmit = async e => { e.preventDefault(); const m = $('#fm'); m.style.color = ''; try {
+    if (reset) { const j = await api('reset', { body: { t, password: $('#fp').value } }); token = j.token; localStorage.setItem('as_tok', token); me = j.me; who(); toast('New password saved'); go('/designs'); }
+    else { await api('forgot', { body: { who: $('#fw').value.trim() } }); m.textContent = 'If that account has an e-mail, a link is on its way. Check your inbox (and spam) in a minute.'; }
+  } catch (er) { m.style.color = 'var(--red)'; m.textContent = er.message; } };
+}
+function emailModal() {
+  modal(`<h3>Your account e-mail</h3><p class="dim">We use it only to send you a link if you forget your password.</p><form id="emf"><input id="emv" type="email" required value="${esc(me.email || '')}" placeholder="you@example.com" style="width:100%"><div class="row" style="margin-top:14px"><button class="btn go">Save</button><button type="button" class="btn ghost" id="emc">Cancel</button></div><p class="small" id="eme" style="color:var(--red)"></p></form>`);
+  $('#emc').onclick = closeModal; $('#emf').onsubmit = async e => { e.preventDefault(); try { me = await api('me/email', { method: 'PUT', body: { email: $('#emv').value.trim() } }); closeModal(); toast('E-mail saved'); who(); } catch (er) { $('#eme').textContent = er.message; } };
+}
 function loginPage() {
   const q = new URLSearchParams(location.search), isNew = q.has('new'), next = q.get('next') || '/designs';
   $('#view').innerHTML = `<div class="auth"><h1>${isNew ? 'Create your account' : 'Welcome back'}</h1><p class="dim">${isNew ? 'Free forever plan. No card needed.' : 'Log in to your AdSmith account.'}</p>
-    <form id="af"><label class="lab" for="au">Username</label><input id="au" type="text" autocomplete="username" maxlength="24" required>
+    <form id="af"><label class="lab" for="au">${isNew ? 'Username' : 'Username or e-mail'}</label><input id="au" type="text" autocomplete="username" maxlength="${isNew ? 24 : 120}" required>
+    ${isNew ? '<label class="lab" for="aem">E-mail <span class="dim small">(only for password resets)</span></label><input id="aem" type="email" autocomplete="email" required>' : ''}
     <label class="lab" for="ap">Password</label><input id="ap" type="password" autocomplete="${isNew ? 'new-password' : 'current-password'}" minlength="6" required>
-    <div class="row" style="margin-top:16px"><button class="btn go" type="submit">${isNew ? 'Create account' : 'Log in'}</button><a href="/login${isNew ? '' : '?new=1'}" data-nav class="small">${isNew ? 'I have an account' : 'Create an account'}</a></div><p class="small" id="ae" style="color:var(--red)"></p></form></div>`;
-  $('#af').onsubmit = async e => { e.preventDefault(); try { const j = await api(isNew ? 'register' : 'login', { body: { name: $('#au').value.trim(), password: $('#ap').value } }); token = j.token; localStorage.setItem('as_tok', token); me = j.me; who(); toast(isNew ? 'Welcome to AdSmith!' : 'Welcome back'); go(next); } catch (er) { $('#ae').textContent = er.message; } };
+    <div class="row" style="margin-top:16px"><button class="btn go" type="submit">${isNew ? 'Create account' : 'Log in'}</button><a href="/login${isNew ? '' : '?new=1'}" data-nav class="small">${isNew ? 'I have an account' : 'Create an account'}</a>${isNew ? '' : '<a href="/forgot" data-nav class="small dim">Forgot password?</a>'}</div><p class="small" id="ae" style="color:var(--red)"></p></form></div>`;
+  $('#af').onsubmit = async e => { e.preventDefault(); try { const j = await api(isNew ? 'register' : 'login', { body: { name: $('#au').value.trim(), password: $('#ap').value, email: isNew ? $('#aem').value.trim() : undefined } }); token = j.token; localStorage.setItem('as_tok', token); me = j.me; who(); toast(isNew ? 'Welcome to AdSmith!' : 'Welcome back'); go(next); } catch (er) { $('#ae').textContent = er.message; } };
   setTimeout(() => $('#au').focus(), 0);
 }
 
@@ -217,7 +233,7 @@ function route() {
   if (!p.startsWith('/edit') && window.leaveEditor) window.leaveEditor();
   const m = p.match(/^\/edit\/([\w-]+)$/);
   if (m) return window.openEditor(m[1]);
-  ({ '/': home, '/login': loginPage, '/designs': designs, '/plans': plansPage, '/batch': batchPage, '/brand': brandPage }[p] || home)();
+  ({ '/': home, '/login': loginPage, '/forgot': forgotPage, '/reset': forgotPage, '/designs': designs, '/plans': plansPage, '/batch': batchPage, '/brand': brandPage }[p] || home)();
   scrollTo(0, 0);
 }
 (async () => { try { INFO = await (await fetch('/api/info')).json(); } catch (_) {} if (INFO.paused) document.body.insertAdjacentHTML('afterbegin', '<div style="background:#ffe08a;color:#1c1a14;text-align:center;padding:9px 16px;font-weight:600;font-size:14px">Our AI tools are paused for maintenance for a short while. Editing, resizing and exports still work.</div>'); await loadMe(); route(); })();
