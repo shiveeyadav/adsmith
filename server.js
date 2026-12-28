@@ -13,6 +13,7 @@ const PORT = process.env.PORT || 3000, DATA_DIR = process.env.DATA_DIR || path.j
 const IMG_DIR = path.join(DATA_DIR, 'img'); fs.mkdirSync(IMG_DIR, { recursive: true });
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const FAL_KEY = process.env.FAL_KEY || '', DEMO = process.env.DEMO_AI === '1';
+const MM_KEY = process.env.MINIMAX_API_KEY || '', MM_BASE = (process.env.MINIMAX_BASE_URL || 'https://api.minimax.io/v1').replace(/\/$/, ''), MM_MODEL = process.env.MINIMAX_MODEL || 'MiniMax-M3';
 const STRIPE = process.env.STRIPE_SECRET_KEY || '', CURRENCY = (process.env.CURRENCY || 'usd').toLowerCase();
 const PLANS = {
   free: { name: 'Free', price: 0, credits: +(process.env.FREE_CREDITS || 10), hd: false, batch: 5 },
@@ -36,6 +37,16 @@ const id = (n = 9) => crypto.randomBytes(n).toString('base64url');
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
 const today = () => new Date().toISOString().slice(0, 10), month = () => new Date().toISOString().slice(0, 7);
 
+// ---------- listing writer: titles, bullets, descriptions, tags and captions for each marketplace (MiniMax text AI) ----------
+const SHOPS = { amazon: 'Amazon (title up to 200 characters with brand, product, key feature, size/quantity; 5 bullet points that start with a short benefit in capitals; search terms)', etsy: 'Etsy (title up to 140 characters front-loaded with what buyers search; 13 tags of up to 20 characters each; warm, personal description)', ebay: 'eBay (title up to 80 characters packed with search words; item specifics as bullets)', shopify: 'Shopify or your own shop (SEO title up to 60 characters, a meta description up to 155 characters, a persuasive description)', instagram: 'Instagram or TikTok (a caption with a hook, 3 short lines and 15 hashtags)' };
+async function writeListing(b) {
+  const shop = SHOPS[b.shop] ? b.shop : 'amazon', r = await fetch(MM_BASE + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + MM_KEY }, signal: AbortSignal.timeout(90000),
+    body: JSON.stringify({ model: MM_MODEL, temperature: 0.6, messages: [{ role: 'system', content: `You write product listings that rank in marketplace search and convert. Write for ${SHOPS[shop]}. Reply with JSON only: {"title": "", "bullets": ["5 bullet points"], "description": "2 to 4 short paragraphs separated by a blank line", "tags": ["search keywords or hashtags"], "caption": "a short social media caption"}. Use only facts the seller gave; never invent certifications, materials, sizes or claims. Language: ${clean(b.lang, 30) || 'English'}. Tone: ${clean(b.tone, 30) || 'clear and friendly'}. No emojis except in the caption.` },
+      { role: 'user', content: `Product: ${clean(b.product, 200)}\nBrand: ${clean(b.brand, 80)}\nDetails and features: ${clean(b.details, 2000)}\nWho it is for: ${clean(b.audience, 200)}\nKeywords to include: ${clean(b.keywords, 300)}` }] }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('The writer is busy. Try again in a minute.');
+  let t = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+  const o = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+  return { shop, title: clean(o.title, 250), bullets: (o.bullets || []).map(x => clean(x, 500)).filter(Boolean).slice(0, 7), description: String(o.description || '').slice(0, 4000), tags: (o.tags || []).map(x => clean(x, 40)).filter(Boolean).slice(0, 30), caption: String(o.caption || '').slice(0, 1200) }; }
 // ---------- plans and credits ----------
 const planOf = u => (u && u.plan && PLANS[u.plan] && (u.planUntil || 0) > Date.now() ? u.plan : 'free');
 const creditsLeft = u => { const used = u.mon === month() ? u.used || 0 : 0; return Math.max(0, PLANS[planOf(u)].credits + (u.bonus || 0) - used); };
@@ -108,7 +119,7 @@ const server = http.createServer(async (req, res) => {
       let b = {}; if (!isUpload && raw.length) { try { b = JSON.parse(raw.toString()); } catch (_) { return send(res, 400, { error: 'Bad request' }); } }
       const M = (m, re) => req.method === m && (typeof re === 'string' ? p === re : p.match(re)); let m;
 
-      if (M('GET', '/api/info')) return send(res, 200, { paused: aiPaused(), ai: aiReady(), payments: !!STRIPE, currency: CURRENCY, guestCutouts: GUEST_CUTOUTS, plans: Object.entries(PLANS).map(([k, v]) => ({ id: k, ...v })) });
+      if (M('GET', '/api/info')) return send(res, 200, { writer: !!MM_KEY, paused: aiPaused(), ai: aiReady(), payments: !!STRIPE, currency: CURRENCY, guestCutouts: GUEST_CUTOUTS, plans: Object.entries(PLANS).map(([k, v]) => ({ id: k, ...v })) });
       // forgot password: e-mail a one-hour link (same answer whether or not the account exists)
       if (M('POST', '/api/forgot')) {
         if (limited('forgot:' + ip, 5, 36e5)) return send(res, 429, { error: 'Too many tries. Wait a while and try again.' });
@@ -239,6 +250,12 @@ const server = http.createServer(async (req, res) => {
       if ((m = M('DELETE', /^\/api\/projects\/([\w-]+)$/))) { const x = db.projects[m[1]]; if (!x || x.owner !== me.name) return send(res, 404, { error: 'Design not found' }); if (x.thumb) { fs.rmSync(path.join(IMG_DIR, x.thumb), { force: true }); delete db.images[x.thumb]; } delete db.projects[m[1]]; save(); return send(res, 200, { ok: true }); }
 
       // ----- brand kit -----
+      if (M('POST', '/api/listing')) { if (!me) return send(res, 401, { error: 'Log in to write listings.' }); if (!MM_KEY) return send(res, 400, { error: 'The listing writer is not switched on yet.' });
+        if (!clean(b.product, 200)) return send(res, 400, { error: 'Say what the product is.' }); if (creditsLeft(me) < 1) return send(res, 402, { error: 'You have used this month\'s credits. Upgrade for more.', needPlan: true });
+        if (limited('listing:' + me.name, 40, 36e5)) return send(res, 429, { error: 'Too many listings for now. Try again in a while.' });
+        try { const L = await writeListing(b); if (!L.title) throw new Error('The writer did not answer properly. Try again (no credit was used).'); spend(me, 1); me.listings = [{ at: Date.now(), product: clean(b.product, 200), ...L }, ...(me.listings || [])].slice(0, 30); save(); return send(res, 200, { listing: L, me: meOut(me) }); }
+        catch (e) { return send(res, 502, { error: /JSON|Unexpected/.test(e.message) ? 'The writer did not answer properly. Try again (no credit was used).' : e.message }); } }
+      if (M('GET', '/api/listings')) { if (!me) return send(res, 401, { error: 'Log in first.' }); return send(res, 200, { listings: me.listings || [] }); }
       if (M('PUT', '/api/brand')) {
         const colors = (Array.isArray(b.colors) ? b.colors : []).filter(c => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 8);
         const logo = b.logo ? imgId(b.logo) : null, font = ['Inter', 'Poppins', 'Montserrat', 'Playfair Display', 'Bebas Neue', 'DM Serif Display', 'Space Grotesk', 'Caveat'].includes(b.font) ? b.font : 'Inter';

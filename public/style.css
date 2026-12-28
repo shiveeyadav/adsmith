@@ -104,3 +104,8 @@ button.tool{font:inherit;text-align:left;cursor:pointer;display:block;width:100%
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.row2 select{width:100%}
 #mep{width:100%;margin:6px 0}.vcard{margin-top:12px;display:grid;gap:8px}.vcard video{width:100%;border-radius:12px;background:#000}
 .spn{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}@keyframes sp{to{transform:rotate(1turn)}}
+
+.lw{max-width:1180px}.lwg{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:20px;align-items:start}.lw .card{background:#fff;border:1px solid #e8e5dc;border-radius:16px;padding:18px}.lw input,.lw textarea,.lw select{width:100%;box-sizing:border-box}
+.lw .seg{display:flex;flex-wrap:wrap;gap:6px}.lw .seg button{border:1.5px solid #ddd8cc;background:#fff;border-radius:999px;padding:7px 12px;font:inherit;cursor:pointer}.lw .seg button[aria-pressed=true]{background:#1c1a14;color:#fff;border-color:#1c1a14}
+.lbx{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;background:#faf8f2;border-radius:12px;padding:10px 12px}.lbx p,.lbx ul{margin:0 0 4px}.lbx ul{padding-left:18px}.tags{display:flex;flex-wrap:wrap;gap:6px}.tags span{background:#fff;border:1px solid #e8e5dc;border-radius:999px;padding:3px 9px;font-size:13px}
+@media (max-width:860px){.lwg{grid-template-columns:1fr}}

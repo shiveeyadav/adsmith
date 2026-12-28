@@ -97,7 +97,7 @@ function home() {
         ['📐', 'Resize for every channel', 'Amazon, Shopify, Etsy, eBay, Instagram, TikTok, Pinterest in one click.', 'resize'], ['🧽', 'Magic Retouch', 'Brush over dust, tags or people and they disappear.', 'retouch'], ['🔍', 'Enhance quality', 'Sharpen a small or blurry photo and double its resolution with AI.', 'enhance'],
         ['🪄', 'Edit with AI', 'Type what to change ("add steam", "golden hour light") and the AI edits your photo.', 'magic'], ['👗', 'Virtual model', 'Show clothes, bags and jewellery on a lifelike model, no photo shoot.', 'magic'], ['🎬', 'Product video', 'Turn a photo into a 5-second video for ads, Reels and TikTok.', 'magic'], ['🎨', 'Recolor', 'Change your product colour in one tap to show every variant.', 'magic'],
         ['🌫️', 'Blur background', 'Keep your own photo and soften everything behind the product.', 'blur'], ['↔️', 'AI Expand', 'Turn a tight crop into a wide banner. AI fills in the rest.', 'resize'], ['🏷️', 'Templates & badges', 'Sale posts, stories, ads and price tags ready to customise.', 'templates'],
-        ['🗂️', 'Batch editor', 'Edit hundreds of photos with the same look and download a ZIP.', '/batch'], ['🎨', 'Brand kit', 'Save your colors, fonts and logo and use them everywhere.', '/brand']]
+        ['🗂️', 'Batch editor', 'Edit hundreds of photos with the same look and download a ZIP.', '/batch'], ['🎨', 'Brand kit', 'Save your colors, fonts and logo and use them everywhere.', '/brand'], ['✍️', 'Listing writer', 'Titles, bullets, descriptions and tags for Amazon, Etsy, eBay, Shopify and Instagram.', '/listing']]
         .map(([i, t, d, h]) => h.startsWith('/') ? `<a class="tool" href="${h}" data-nav><div class="ic">${i}</div><h3>${t}</h3><p>${d}</p></a>` : `<button class="tool" type="button" data-tool="${h}"><div class="ic">${i}</div><h3>${t}</h3><p>${d}</p><span class="go-up">Upload a photo →</span></button>`).join('')}
     </div></section>
   <section class="strip"><h2>From phone photo to listing in three steps</h2><div class="steps"><div><b>Upload</b><p class="dim">Snap your product on any table, anywhere.</p></div><div><b>Pick a look</b><p class="dim">A template, a color, or an AI scene with a real shadow.</p></div><div><b>Export</b><p class="dim">The right size for every marketplace, or a whole batch as ZIP.</p></div></div></section>
@@ -154,6 +154,33 @@ window.sizePicker = function (cb, title = 'Pick a size') {
 };
 
 // ---------- brand kit ----------
+// ---------- listing writer: the words that go with the photos ----------
+async function listingPage() {
+  document.title = 'Listing writer | AdSmith'; const SH = [['amazon', 'Amazon'], ['etsy', 'Etsy'], ['ebay', 'eBay'], ['shopify', 'Shopify / my shop'], ['instagram', 'Instagram / TikTok']], d = JSON.parse(sessionStorage.getItem('as_lst') || '{}');
+  $('#view').innerHTML = `<div class="page lw"><h1>Listing writer</h1><p class="dim">Tell us about the product. The AI writes a title, bullet points, a description and search tags in the style each marketplace rewards. 1 credit per listing.</p>
+    <div class="lwg"><form id="lf" class="card"><label class="lab">Where will you sell it?</label><div class="seg" id="lshop">${SH.map(([k, l]) => `<button type="button" data-sh="${k}" aria-pressed="${(d.shop || 'amazon') === k}">${l}</button>`).join('')}</div>
+      <label class="lab" for="lp">What is it?</label><input id="lp" type="text" maxlength="200" required placeholder="Hand-poured soy candle, 200 g, lavender" value="${esc(d.product || '')}">
+      <label class="lab" for="lb">Brand <span class="dim">(optional)</span></label><input id="lb" type="text" maxlength="80" value="${esc(d.brand || (me && me.brand && me.brand.name) || '')}">
+      <label class="lab" for="ld">Details and features</label><textarea id="ld" rows="5" maxlength="2000" placeholder="Burns 40 hours, cotton wick, vegan, made in Leeds, gift box included">${esc(d.details || '')}</textarea>
+      <label class="lab" for="la">Who is it for? <span class="dim">(optional)</span></label><input id="la" type="text" maxlength="200" placeholder="Gifts for her, self-care, home decor" value="${esc(d.audience || '')}">
+      <label class="lab" for="lk">Keywords to include <span class="dim">(optional)</span></label><input id="lk" type="text" maxlength="300" placeholder="soy candle, lavender candle, gift" value="${esc(d.keywords || '')}">
+      <div class="row"><select id="lt" aria-label="Tone">${['clear and friendly', 'premium and elegant', 'fun and playful', 'technical and precise'].map(t => `<option ${d.tone === t ? 'selected' : ''}>${t}</option>`).join('')}</select><select id="ll" aria-label="Language">${['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Hindi'].map(t => `<option ${d.lang === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <button class="btn go" id="lgo" style="width:100%;margin-top:14px">${me ? 'Write my listing · 1 credit' : 'Log in to write'}</button></form><div id="lout"></div></div></div>`;
+  let shop = d.shop || 'amazon'; $$('[data-sh]').forEach(b => b.onclick = () => { shop = b.dataset.sh; $$('[data-sh]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  const show = L => { const cp = (t, l = 'Copy') => `<button type="button" class="btn small" data-cp="${esc(t)}">${l}</button>`, all = [L.title, '', ...(L.bullets || []).map(x => '• ' + x), '', L.description, '', (L.tags || []).join(', ')].join('\n');
+    $('#lout').innerHTML = `<div class="card lo"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Your ${esc((SH.find(x => x[0] === L.shop) || [, ''])[1])} listing</h3>${cp(all, 'Copy all')}</div>
+      <label class="lab">Title <span class="dim">${L.title.length} characters</span></label><div class="lbx"><p>${esc(L.title)}</p>${cp(L.title)}</div>
+      ${L.bullets.length ? `<label class="lab">Bullet points</label><div class="lbx"><ul>${L.bullets.map(x => `<li>${esc(x)}</li>`).join('')}</ul>${cp(L.bullets.join('\n'))}</div>` : ''}
+      <label class="lab">Description</label><div class="lbx"><div>${esc(L.description).split(/\n\s*\n/).map(x => `<p>${x}</p>`).join('')}</div>${cp(L.description)}</div>
+      ${L.tags.length ? `<label class="lab">${L.shop === 'instagram' ? 'Hashtags' : 'Search tags'}</label><div class="lbx"><p class="tags">${L.tags.map(t => `<span>${esc(t)}</span>`).join('')}</p>${cp(L.tags.join(L.shop === 'instagram' ? ' ' : ', '))}</div>` : ''}
+      ${L.caption ? `<label class="lab">Social caption</label><div class="lbx"><p style="white-space:pre-line">${esc(L.caption)}</p>${cp(L.caption)}</div>` : ''}</div>`;
+    $$('[data-cp]').forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.cp).then(() => toast('Copied'))); };
+  if (d.last) show(d.last);
+  $('#lf').onsubmit = async e => { e.preventDefault(); if (!me) return go('/login?next=/listing'); if (INFO && INFO.writer === false) return toast('The listing writer is not switched on yet.'); const b = $('#lgo'); b.disabled = true; b.textContent = 'Writing…';
+    const body = { shop, product: $('#lp').value, brand: $('#lb').value, details: $('#ld').value, audience: $('#la').value, keywords: $('#lk').value, tone: $('#lt').value, lang: $('#ll').value };
+    try { const j = await api('listing', { body }); me = j.me; who(); sessionStorage.setItem('as_lst', JSON.stringify({ ...body, last: j.listing })); show(j.listing); $('#lout').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    catch (er) { toast(er.message); if (er.needPlan) go('/plans'); } b.disabled = false; b.textContent = 'Write my listing · 1 credit'; };
+}
 async function brandPage() {
   if (!me) return go('/login?next=/brand'); const b = me.brand || { colors: [], font: 'Inter' };
   $('#view').innerHTML = `<div class="page" style="max-width:720px"><h1>Brand kit</h1><p class="dim">Your colors, font and logo appear in the editor so every photo looks like your brand.</p>
@@ -233,7 +260,7 @@ function route() {
   if (!p.startsWith('/edit') && window.leaveEditor) window.leaveEditor();
   const m = p.match(/^\/edit\/([\w-]+)$/);
   if (m) return window.openEditor(m[1]);
-  ({ '/': home, '/login': loginPage, '/forgot': forgotPage, '/reset': forgotPage, '/designs': designs, '/plans': plansPage, '/batch': batchPage, '/brand': brandPage }[p] || home)();
+  ({ '/': home, '/login': loginPage, '/forgot': forgotPage, '/reset': forgotPage, '/designs': designs, '/plans': plansPage, '/batch': batchPage, '/brand': brandPage, '/listing': listingPage }[p] || home)();
   scrollTo(0, 0);
 }
 (async () => { try { INFO = await (await fetch('/api/info')).json(); } catch (_) {} if (INFO.paused) document.body.insertAdjacentHTML('afterbegin', '<div style="background:#ffe08a;color:#1c1a14;text-align:center;padding:9px 16px;font-weight:600;font-size:14px">Our AI tools are paused for maintenance for a short while. Editing, resizing and exports still work.</div>'); await loadMe(); route(); })();
