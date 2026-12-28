@@ -53,5 +53,6 @@ with sync_playwright() as p:
         with pg.expect_download() as d: pg.click('#bzip')
         ok(open(d.value.path(),'rb').read(2)==b'PK',name+' batch ZIP'); pg.screenshot(path=f'/tmp/ast/{name}_batch.png')
         pg.goto(U+'/plans'); pg.wait_for_selector('.plan'); ok(pg.locator('.plan').count()==3,name+' pricing')
+        errs=[e for e in errs if 'ERR_TUNNEL' not in e and 'ERR_NAME_NOT_RESOLVED' not in e]  # outside sites the test machine cannot reach (fonts, the apps menu)
         ok(not errs,name+' no errors '+str(errs[:3]))
     br.close()
