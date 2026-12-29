@@ -98,7 +98,7 @@ const VID_DIR = path.join(DATA_DIR, 'vid'); fs.mkdirSync(VID_DIR, { recursive: t
 const VIDEO_CREDITS = +(process.env.VIDEO_CREDITS || 8);
 
 // ---------- http helpers ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon' };
+const MIME = { '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.ico': 'image/x-icon' };
 const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
 const userOf = req => { const t = (req.headers.authorization || '').replace(/^Bearer /, ''); const n = db.sessions[t]; return n && db.users[n] ? db.users[n] : null; };
 async function body(req, lim = 3e5) { let n = 0; const ch = []; for await (const c of req) { n += c.length; if (n > lim) throw Object.assign(new Error('too big'), { code: 413 }); ch.push(c); } return Buffer.concat(ch); }
